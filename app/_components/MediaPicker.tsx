@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { focalPosition, mediaSrc } from "@/lib/admin/media-url";
 import type { MediaItem } from "@/lib/admin/repo";
 import { searchPhotos } from "../media-actions";
-import { ImageCropModal, type CropSource } from "./ImageCropModal";
+import { ImageCropModal, type CropSource, type CustomAspectPreset } from "./ImageCropModal";
 import { Notice, button, inputClass } from "./ui";
 import { usePhotoUpload } from "./usePhotoUpload";
 
@@ -16,11 +16,12 @@ import { usePhotoUpload } from "./usePhotoUpload";
 type Props = {
   open: boolean;
   title?: string;
+  customPreset?: CustomAspectPreset;
   onPick: (media: MediaItem) => void;
   onClose: () => void;
 };
 
-export function MediaPicker({ open, title = "Choose a photo", onPick, onClose }: Props) {
+export function MediaPicker({ open, title = "Choose a photo", customPreset, onPick, onClose }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [search, setSearch] = useState("");
@@ -156,6 +157,7 @@ export function MediaPicker({ open, title = "Choose a photo", onPick, onClose }:
         source={cropSource}
         title="Select the visible area"
         confirmLabel="Apply crop & upload"
+        customPreset={customPreset}
         busy={photo.uploading}
         error={photo.error}
         onApply={applyCropped}

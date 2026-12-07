@@ -1,6 +1,6 @@
 "use client";
 
-import { FileText, Image as ImageIcon, LayoutPanelTop, Menu, Plus, Settings, Tag, User, X, Megaphone } from "lucide-react";
+import { BarChart3, FileText, Image as ImageIcon, LayoutPanelTop, Menu, Plus, ScrollText, Settings, Tag, User, X, Megaphone } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
@@ -20,11 +20,13 @@ import { Avatar } from "./ui";
 
 const NAV = [
   { href: "/articles", label: "Articles", icon: FileText, show: () => true },
-  { href: "/front-page", label: "Front page", icon: LayoutPanelTop, show: (c: Permissions) => c.editor, also: ["/ads"] },
+  { href: "/front-page", label: "Front page", icon: LayoutPanelTop, show: (c: Permissions) => c.editor, also: (c: Permissions) => (c.ads ? [] : ["/ads"]) },
   { href: "/media", label: "Media library", icon: ImageIcon, show: () => true },
   { href: "/taxonomy", label: "Categories and tags", icon: Tag, show: (c: Permissions) => c.editor },
-  { href: "/ads", label: "Ad campaigns", icon: Megaphone, show: (c: Permissions) => c.ads && !c.editor },
+  { href: "/ads", label: "Ad campaigns", icon: Megaphone, show: (c: Permissions) => c.ads },
+  { href: "/insights", label: "Audience insights", icon: BarChart3, show: (c: Permissions) => c.editor || c.ads },
   { href: "/staff", label: "Staff", icon: User, show: (c: Permissions) => c.admin },
+  { href: "/audit", label: "Audit log", icon: ScrollText, show: (c: Permissions) => c.admin },
   { href: "/settings", label: "Settings", icon: Settings, show: (c: Permissions) => c.admin },
 ];
 
@@ -78,7 +80,7 @@ export function AdminSidebar({ name, can }: Props) {
           <nav aria-label="Newsroom">
             <ul className="text-[15px] font-bold">
               {NAV.filter((item) => item.show(can)).map(({ href, label, icon: Icon, also }) => {
-                const active = [href, ...(also ?? [])].some((h) => pathname === h || pathname.startsWith(`${h}/`));
+                const active = [href, ...(also ? also(can) : [])].some((h) => pathname === h || pathname.startsWith(`${h}/`));
                 return (
                   <li key={href}>
                     <Link

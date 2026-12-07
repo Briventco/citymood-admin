@@ -22,6 +22,8 @@ export type CropSource =
   | { kind: "file"; file: File }
   | { kind: "url"; url: string; name?: string };
 
+export type CustomAspectPreset = { label: string; ratio: number };
+
 type Props = {
   source: CropSource | null;
   title?: string;
@@ -29,6 +31,8 @@ type Props = {
   /** Shows a "Use full photo" button for new uploads when no cropping is needed. */
   onUseOriginal?: () => void;
   defaultAspect?: AspectPresetId;
+  /** Optional custom aspect ratio (e.g. an ad slot like 970×90), selected by default when provided. */
+  customPreset?: CustomAspectPreset;
   busy?: boolean;
   error?: string | null;
   onApply: (croppedFile: File) => void | Promise<void>;
@@ -84,6 +88,7 @@ function CropEditorBody({
   confirmLabel,
   onUseOriginal,
   defaultAspect,
+  customPreset,
   busy,
   error,
   onApply,
@@ -95,10 +100,16 @@ function CropEditorBody({
   const stageBoxRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<DragState | null>(null);
 
+  const customRatio = customPreset?.ratio ?? null;
+  const presets: readonly { id: AspectPresetId | "custom"; label: string; ratio: number | null }[] = customPreset
+    ? [{ id: "custom", label: customPreset.label, ratio: customPreset.ratio }, ...ASPECT_PRESETS]
+    : ASPECT_PRESETS;
+  const initialPresetId: AspectPresetId | "custom" = customPreset ? "custom" : (defaultAspect ?? "16:9");
+
   const [stageBounds, setStageBounds] = useState<{ w: number; h: number }>({ w: 480, h: 360 });
   const [img, setImg] = useState<HTMLImageElement | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [aspectId, setAspectId] = useState<AspectPresetId>(defaultAspect ?? "16:9");
+  const [aspectId, setAspectId] = useState<AspectPresetId | "custom">(initialPresetId);
   const [rotation, setRotation] = useState<Rotation>(0);
   const [crop, setCrop] = useState<CropRect>({ x: 0, y: 0, width: 1, height: 1 });
   const [rendering, setRendering] = useState(false);
@@ -117,7 +128,7 @@ function CropEditorBody({
     return () => observer.disconnect();
   }, []);
 
-  const preset = ASPECT_PRESETS.find((p) => p.id === aspectId) ?? ASPECT_PRESETS[0];
+  const preset = presets.find((p) => p.id === aspectId) ?? presets[0];
 
   // Load the image into an HTMLImageElement via a local object URL so canvas export is never tainted by CORS.
   useEffect(() => {
@@ -150,7 +161,8 @@ function CropEditorBody({
           element.src = objectUrl!;
         });
         if (cancelled) return;
-        const initialRatio = (ASPECT_PRESETS.find((p) => p.id === (defaultAspect ?? "16:9")) ?? ASPECT_PRESETS[0]).ratio;
+        const initialRatio =
+          customRatio ?? (ASPECT_PRESETS.find((p) => p.id === (defaultAspect ?? "16:9")) ?? ASPECT_PRESETS[0]).ratio;
         setImg(element);
         setCrop(fitCropToAspect(element.naturalWidth, element.naturalHeight, initialRatio));
         setLoadError(null);
@@ -165,7 +177,7 @@ function CropEditorBody({
       cancelled = true;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [source, defaultAspect]);
+  }, [source, defaultAspect, customRatio]);
 
   const dims = img ? rotatedDimensions(img.naturalWidth, img.naturalHeight, rotation) : null;
   const displayBox = dims
@@ -207,10 +219,10 @@ function CropEditorBody({
     ctx.drawImage(src, sx, sy, sw, sh, 0, 0, pw, ph);
   }, [img, rotation, crop]);
 
-  function selectPreset(nextId: AspectPresetId) {
+  function selectPreset(nextId: AspectPresetId | "custom") {
     setAspectId(nextId);
     if (!dims) return;
-    const nextPreset = ASPECT_PRESETS.find((p) => p.id === nextId) ?? ASPECT_PRESETS[0];
+    const nextPreset = presets.find((p) => p.id === nextId) ?? presets[0];
     setCrop(fitCropToAspect(dims.width, dims.height, nextPreset.ratio));
   }
 
@@ -403,7 +415,7 @@ function CropEditorBody({
             <div>
               <p className="mb-1.5 text-[12px] font-extrabold uppercase tracking-[0.1em]">Frame ratio</p>
               <div className="flex flex-wrap gap-1.5">
-                {ASPECT_PRESETS.map((p) => {
+                {presets.map((p) => {
                   const active = p.id === aspectId;
                   return (
                     <button

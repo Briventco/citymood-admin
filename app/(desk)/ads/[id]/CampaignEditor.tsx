@@ -1,5 +1,6 @@
 "use client";
 
+import { Crop } from "lucide-react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
@@ -8,6 +9,7 @@ import { mediaSrc } from "@/lib/admin/media-url";
 import { lagosToIso } from "@/lib/admin/time";
 import { AD_SLOTS, type AdSlot, type Media } from "@/lib/admin/types";
 import { ConfirmDialog } from "../../../_components/ConfirmDialog";
+import { ImageCropModal, type CropSource } from "../../../_components/ImageCropModal";
 import { MediaPicker } from "../../../_components/MediaPicker";
 import { Notice, Panel, button, inputClass, labelClass, selectClass } from "../../../_components/ui";
 import { usePhotoUpload } from "../../../_components/usePhotoUpload";
@@ -60,8 +62,31 @@ function Creative({
 }) {
   const file = useRef<HTMLInputElement>(null);
   const [picking, setPicking] = useState(false);
+  const [cropSource, setCropSource] = useState<CropSource | null>(null);
   const photo = usePhotoUpload();
   const warning = sizeWarning(media, want);
+  const slotPreset = { label: `Slot (${sizeLabel(want)})`, ratio: want.width / want.height };
+
+  async function applyCropped(croppedFile: File) {
+    const meta =
+      cropSource?.kind === "url" && media
+        ? { alt: media.alt, caption: media.caption, credit: media.credit, skipResize: true }
+        : { skipResize: true };
+    const uploaded = await photo.upload(croppedFile, meta);
+    if (uploaded) {
+      setCropSource(null);
+      onChange(uploaded);
+    }
+  }
+
+  async function uploadOriginal() {
+    if (cropSource?.kind !== "file") return;
+    const uploaded = await photo.upload(cropSource.file);
+    if (uploaded) {
+      setCropSource(null);
+      onChange(uploaded);
+    }
+  }
 
   return (
     <div>
@@ -85,12 +110,12 @@ function Creative({
             className="sr-only"
             tabIndex={-1}
             aria-hidden="true"
-            onChange={async (e) => {
+            onChange={(e) => {
               const f = e.target.files?.[0];
               e.target.value = "";
               if (!f) return;
-              const m = await photo.upload(f);
-              if (m) onChange(m);
+              photo.clearError();
+              setCropSource({ kind: "file", file: f });
             }}
           />
           <button type="button" aria-describedby={`${id}-label`} disabled={photo.uploading} onClick={() => file.current?.click()} className={button.outline}>
@@ -99,6 +124,21 @@ function Creative({
           <button type="button" aria-describedby={`${id}-label`} onClick={() => setPicking(true)} className={button.outline}>
             From library
           </button>
+          {media && (
+            <button
+              type="button"
+              aria-describedby={`${id}-label`}
+              disabled={photo.uploading}
+              onClick={() => {
+                photo.clearError();
+                setCropSource({ kind: "url", url: mediaSrc(media), name: `${id}-creative` });
+              }}
+              className={button.outline}
+            >
+              <Crop aria-hidden="true" className="size-4" />
+              Edit / crop
+            </button>
+          )}
           {media && (
             <button type="button" aria-describedby={`${id}-label`} onClick={() => onChange(null)} className={button.destructive}>
               Remove
@@ -115,11 +155,23 @@ function Creative({
       <MediaPicker
         open={picking}
         title={`${label} (${sizeLabel(want)})`}
+        customPreset={slotPreset}
         onClose={() => setPicking(false)}
         onPick={(m) => {
           setPicking(false);
           onChange(m);
         }}
+      />
+      <ImageCropModal
+        source={cropSource}
+        title={`${label} (${sizeLabel(want)})`}
+        confirmLabel={cropSource?.kind === "url" ? "Apply crop" : "Apply crop & upload"}
+        customPreset={slotPreset}
+        busy={photo.uploading}
+        error={photo.error}
+        onApply={applyCropped}
+        onUseOriginal={cropSource?.kind === "file" ? uploadOriginal : undefined}
+        onCancel={() => setCropSource(null)}
       />
     </div>
   );
