@@ -285,14 +285,22 @@ export function useArticleDraft(data: EditorData) {
       return;
     }
     const result = await publishArticle(id, when);
-    setBusy(null);
-    if (!result.ok) return setError(result.error);
-    applyDetail(result.data);
+    if (!result.ok) {
+      setBusy(null);
+      return setError(result.error);
+    }
     setError(null);
+    if (result.data.live) {
+      latest.current.dirty = false;
+      latest.current.imageDirty = false;
+      setDirty(false);
+      router.push("/articles?status=published&published=1");
+      return;
+    }
+    setBusy(null);
+    applyDetail(result.data);
     flash(
-      result.data.live
-        ? "Published. It’s live on the site now."
-        : `Scheduled for ${when.mode === "schedule" ? `${when.date.split("-").reverse().join("/")} at ${when.time}` : ""} Lagos time. It goes live on its own.`,
+      `Scheduled for ${when.mode === "schedule" ? `${when.date.split("-").reverse().join("/")} at ${when.time}` : ""} Lagos time. It goes live on its own.`,
     );
   }
 

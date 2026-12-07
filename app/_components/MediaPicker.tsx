@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { focalPosition, mediaSrc } from "@/lib/admin/media-url";
 import type { MediaItem } from "@/lib/admin/repo";
 import { searchPhotos } from "../media-actions";
+import { ImageCropModal, type CropSource } from "./ImageCropModal";
 import { Notice, button, inputClass } from "./ui";
 import { usePhotoUpload } from "./usePhotoUpload";
 
@@ -25,6 +26,7 @@ export function MediaPicker({ open, title = "Choose a photo", onPick, onClose }:
   const [search, setSearch] = useState("");
   const [items, setItems] = useState<MediaItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [cropSource, setCropSource] = useState<CropSource | null>(null);
   const photo = usePhotoUpload();
 
   useEffect(() => {
@@ -51,12 +53,29 @@ export function MediaPicker({ open, title = "Choose a photo", onPick, onClose }:
     };
   }, [open, search]);
 
-  async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
+  function onFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
-    const media = await photo.upload(file);
-    if (media) onPick(media);
+    photo.clearError();
+    setCropSource({ kind: "file", file });
+  }
+
+  async function applyCropped(file: File) {
+    const media = await photo.upload(file, { skipResize: true });
+    if (media) {
+      setCropSource(null);
+      onPick(media);
+    }
+  }
+
+  async function uploadOriginal() {
+    if (cropSource?.kind !== "file") return;
+    const media = await photo.upload(cropSource.file);
+    if (media) {
+      setCropSource(null);
+      onPick(media);
+    }
   }
 
   return (
@@ -133,6 +152,16 @@ export function MediaPicker({ open, title = "Choose a photo", onPick, onClose }:
           </ul>
         )}
       </div>
+      <ImageCropModal
+        source={cropSource}
+        title="Select the visible area"
+        confirmLabel="Apply crop & upload"
+        busy={photo.uploading}
+        error={photo.error}
+        onApply={applyCropped}
+        onUseOriginal={cropSource?.kind === "file" ? uploadOriginal : undefined}
+        onCancel={() => setCropSource(null)}
+      />
     </dialog>
   );
 }

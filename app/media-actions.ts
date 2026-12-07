@@ -42,6 +42,25 @@ export async function updatePhoto(id: string, input: MediaWrite) {
   });
 }
 
+export async function replacePhotoFile(id: string, form: FormData) {
+  return staffAction(async ({ repo }): Promise<Media> => {
+    const file = form.get("file");
+    if (!(file instanceof File)) throw invalid("Choose a photo to upload.");
+    const stored = await saveUpload(file);
+    try {
+      const { media, previousPath } = await repo.replaceMediaFile(id, stored);
+      if (previousPath && previousPath !== stored.storage_path) {
+        await removeUpload(previousPath);
+      }
+      revalidatePath("/", "layout");
+      return media;
+    } catch (e) {
+      await removeUpload(stored.storage_path);
+      throw e;
+    }
+  });
+}
+
 export async function deletePhoto(id: string) {
   return staffAction(async ({ repo }) => {
     const gone = await repo.deleteMedia(id);

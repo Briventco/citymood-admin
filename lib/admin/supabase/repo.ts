@@ -704,6 +704,32 @@ export function createSupabaseRepo({ client, uid, email, service, setPasswordUrl
       return toMedia(rows[0] as MediaRow);
     },
 
+    async replaceMediaFile(id, input) {
+      await staff();
+      const existing = must(await client.from("article_media").select("id,storage_path").eq("id", id).maybeSingle()) as {
+        id: string;
+        storage_path: string;
+      } | null;
+      if (!existing) throw notFound("We couldn't find that photo.");
+      const rows = must(
+        await client
+          .from("article_media")
+          .update({
+            storage_path: input.storage_path,
+            mime_type: input.mime_type,
+            byte_size: input.byte_size,
+            width: input.width,
+            height: input.height,
+            focal_x: 0.5,
+            focal_y: 0.5,
+          })
+          .eq("id", id)
+          .select(MEDIA_COLUMNS),
+      );
+      if (!rows?.length) throw forbidden("Only the person who uploaded this photo, or an editor, can edit it.");
+      return { media: toMedia(rows[0] as MediaRow), previousPath: existing.storage_path };
+    },
+
     async deleteMedia(id) {
       await editorOnly("Only editors can delete photos.");
       if (!must(await client.from("article_media").select("id").eq("id", id).maybeSingle())) throw notFound("We couldn't find that photo.");

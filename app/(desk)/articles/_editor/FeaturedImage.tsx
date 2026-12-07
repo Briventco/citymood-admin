@@ -1,9 +1,11 @@
 "use client";
 
-import { Camera } from "lucide-react";
+import { Camera, Crop } from "lucide-react";
 import { useRef, useState } from "react";
+import { mediaSrc } from "@/lib/admin/media-url";
 import type { Media } from "@/lib/admin/types";
 import { FocalPicker, type ImageMetaPatch } from "../../../_components/FocalPicker";
+import { ImageCropModal, type CropSource } from "../../../_components/ImageCropModal";
 import { MediaPicker } from "../../../_components/MediaPicker";
 import { FieldError, Notice, button, inputClass, labelClass, sectionLabelClass } from "../../../_components/ui";
 import { usePhotoUpload } from "../../../_components/usePhotoUpload";
@@ -26,16 +28,38 @@ export function FeaturedImage({ image, onSelect, onMeta, showErrors, variant }: 
   const camera = useRef<HTMLInputElement>(null);
   const gallery = useRef<HTMLInputElement>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [cropSource, setCropSource] = useState<CropSource | null>(null);
   const photo = usePhotoUpload();
   const altMissing = !!image && !image.alt.trim();
   const mobile = variant === "mobile";
 
-  async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
+  function onFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
-    const media = await photo.upload(file, { credit: "CityMood" });
-    if (media) onSelect(media);
+    photo.clearError();
+    setCropSource({ kind: "file", file });
+  }
+
+  async function applyCropped(file: File) {
+    const meta =
+      cropSource?.kind === "url" && image
+        ? { alt: image.alt, caption: image.caption, credit: image.credit || "CityMood", skipResize: true }
+        : { credit: "CityMood", skipResize: true };
+    const media = await photo.upload(file, meta);
+    if (media) {
+      setCropSource(null);
+      onSelect(media);
+    }
+  }
+
+  async function uploadOriginal() {
+    if (cropSource?.kind !== "file") return;
+    const media = await photo.upload(cropSource.file, { credit: "CityMood" });
+    if (media) {
+      setCropSource(null);
+      onSelect(media);
+    }
   }
 
   const fileInputs = (
@@ -76,15 +100,27 @@ export function FeaturedImage({ image, onSelect, onMeta, showErrors, variant }: 
     );
 
   const picker = (
-    <MediaPicker
-      open={pickerOpen}
-      title="Choose the featured photo"
-      onClose={() => setPickerOpen(false)}
-      onPick={(m) => {
-        setPickerOpen(false);
-        onSelect(m);
-      }}
-    />
+    <>
+      <MediaPicker
+        open={pickerOpen}
+        title="Choose the featured photo"
+        onClose={() => setPickerOpen(false)}
+        onPick={(m) => {
+          setPickerOpen(false);
+          onSelect(m);
+        }}
+      />
+      <ImageCropModal
+        source={cropSource}
+        title={cropSource?.kind === "url" ? "Edit & crop featured photo" : "Select the visible area"}
+        confirmLabel={cropSource?.kind === "url" ? "Apply crop" : "Apply crop & upload"}
+        busy={photo.uploading}
+        error={photo.error}
+        onApply={applyCropped}
+        onUseOriginal={cropSource?.kind === "file" ? uploadOriginal : undefined}
+        onCancel={() => setCropSource(null)}
+      />
+    </>
   );
 
   const status = (
@@ -142,8 +178,21 @@ export function FeaturedImage({ image, onSelect, onMeta, showErrors, variant }: 
 
   const actions = (
     <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-      <span className="text-cm-meta">{mobile ? "Tap the photo to set its focal point." : "Click the photo to set its focal point."}</span>
-      <div className="ml-auto flex gap-2">
+      <span className="text-cm-meta">{mobile ? "Tap to set focal point, or crop the frame." : "Click to set focal point, or edit the crop for the live site."}</span>
+      <div className="ml-auto flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => {
+            if (!image) return;
+            photo.clearError();
+            setCropSource({ kind: "url", url: mediaSrc(image), name: image.alt || "featured-photo" });
+          }}
+          disabled={photo.uploading}
+          className={button.outline}
+        >
+          <Crop aria-hidden="true" className="size-4" />
+          Edit / crop
+        </button>
         <button type="button" onClick={() => (mobile ? gallery.current?.click() : setPickerOpen(true))} className={button.outline}>
           Replace
         </button>
@@ -165,6 +214,7 @@ export function FeaturedImage({ image, onSelect, onMeta, showErrors, variant }: 
           {status}
         </div>
         {altField}
+        {picker}
       </div>
     );
   }
