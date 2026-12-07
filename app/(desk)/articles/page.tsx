@@ -26,12 +26,12 @@ const EMPTY: Record<ArticleStatus | "all", string> = {
   unpublished: "No unpublished stories.",
 };
 
-type Search = { status?: string; q?: string; category?: string; author?: string; page?: string; deleted?: string };
+type Search = { status?: string; q?: string; category?: string; author?: string; page?: string; deleted?: string; published?: string };
 
 const one = (v: string | undefined) => (v && v.trim() ? v.trim() : undefined);
 
 function href(params: Search, change: Partial<Search>) {
-  const next = { ...params, ...change, deleted: undefined };
+  const next = { ...params, ...change, deleted: undefined, published: undefined };
   const qs = new URLSearchParams(
     Object.entries(next).filter((e): e is [string, string] => !!e[1] && !(e[0] === "status" && e[1] === "all")),
   );
@@ -56,6 +56,12 @@ export default async function ArticlesPage({ searchParams }: { searchParams: Pro
   const first = list.total === 0 ? 0 : (list.page - 1) * list.pageSize + 1;
   const last = Math.min(list.page * list.pageSize, list.total);
   const pages = Math.max(1, Math.ceil(list.total / list.pageSize));
+  const initialNotice =
+    params.deleted === "1"
+      ? "Story deleted."
+      : params.published === "1"
+        ? "Story published. It’s live on the site now."
+        : null;
 
   return (
     <div className={pageClass}>
@@ -127,9 +133,9 @@ export default async function ArticlesPage({ searchParams }: { searchParams: Pro
 
       {list.items.length === 0 ? (
         <>
-          {params.deleted === "1" && (
+          {initialNotice && (
             <div className="mb-3">
-              <Notice tone="success">Story deleted.</Notice>
+              <Notice tone="success">{initialNotice}</Notice>
             </div>
           )}
           <EmptyState
@@ -149,11 +155,7 @@ export default async function ArticlesPage({ searchParams }: { searchParams: Pro
           </EmptyState>
         </>
       ) : (
-        <ArticlesList
-          items={list.items}
-          nowIso={now.toISOString()}
-          initialNotice={params.deleted === "1" ? "Story deleted." : null}
-        />
+        <ArticlesList items={list.items} nowIso={now.toISOString()} initialNotice={initialNotice} />
       )}
 
       {list.total > 0 && (

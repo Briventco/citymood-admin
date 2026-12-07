@@ -1,6 +1,6 @@
 "use client";
 
-import { Upload } from "lucide-react";
+import { Crop, Upload } from "lucide-react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
@@ -9,6 +9,7 @@ import type { MediaItem } from "@/lib/admin/repo";
 import { formatShortDate } from "@/lib/admin/time";
 import { ConfirmDialog } from "../../_components/ConfirmDialog";
 import { FocalPicker, type ImageMetaPatch } from "../../_components/FocalPicker";
+import { ImageCropModal, type CropSource } from "../../_components/ImageCropModal";
 import { EmptyState, Notice, button, inputClass, labelClass, panelClass, panelTitleClass } from "../../_components/ui";
 import { usePhotoUpload } from "../../_components/usePhotoUpload";
 import { deletePhoto, updatePhoto } from "../../media-actions";
@@ -20,10 +21,23 @@ function Details({ item, canDelete, onDone }: { item: MediaItem; canDelete: bool
   const [draft, setDraft] = useState(item);
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState(false);
+  const [cropSource, setCropSource] = useState<CropSource | null>(null);
   const [pending, start] = useTransition();
+  const photo = usePhotoUpload();
   const set = (patch: ImageMetaPatch) => setDraft((d) => ({ ...d, ...patch }));
   const changed = (["alt", "caption", "credit", "focal_x", "focal_y"] as const).some((k) => draft[k] !== item[k]);
   const readOnly = !item.can_edit;
+
+  async function applyCrop(file: File) {
+    setError(null);
+    const updated = await photo.replaceFile(item.id, file, { skipResize: true });
+    if (updated) {
+      setCropSource(null);
+      onDone("Photo cropped and saved.");
+    } else if (photo.error) {
+      setError(photo.error);
+    }
+  }
 
   return (
     <section aria-labelledby="media-details-h" className={`${panelClass} flex flex-col gap-3.5`}>
@@ -37,7 +51,21 @@ function Details({ item, canDelete, onDone }: { item: MediaItem; canDelete: bool
       ) : (
         <div>
           <FocalPicker image={draft} onMeta={set} ratio="aspect-video" />
-          <p className="mt-1.5 text-[13px] text-cm-meta">Click the photo, or use the arrow keys, to set its focal point.</p>
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[13px] text-cm-meta">Click to set focal point, or crop the photo.</p>
+            <button
+              type="button"
+              onClick={() => {
+                photo.clearError();
+                setCropSource({ kind: "url", url: mediaSrc(item), name: item.alt || "photo" });
+              }}
+              disabled={photo.uploading}
+              className={button.outline}
+            >
+              <Crop aria-hidden="true" className="size-4" />
+              Edit / crop
+            </button>
+          </div>
         </div>
       )}
       <p className="text-[13px] text-cm-meta">
@@ -61,7 +89,7 @@ function Details({ item, canDelete, onDone }: { item: MediaItem; canDelete: bool
           />
         </div>
       ))}
-      {error && <Notice tone="error">{error}</Notice>}
+      {(error || photo.error) && <Notice tone="error">{error ?? photo.error}</Notice>}
       <div className="flex flex-wrap items-center gap-2.5">
         {!readOnly && (
           <button
@@ -106,6 +134,15 @@ function Details({ item, canDelete, onDone }: { item: MediaItem; canDelete: bool
           ? `It’s used in ${item.used_by} ${item.used_by === 1 ? "place" : "places"}. Those stories or adverts lose this photo. This can’t be undone.`
           : "This can’t be undone."}
       </ConfirmDialog>
+      <ImageCropModal
+        source={cropSource}
+        title="Edit & crop photo"
+        confirmLabel="Save crop"
+        busy={photo.uploading}
+        error={photo.error}
+        onApply={applyCrop}
+        onCancel={() => setCropSource(null)}
+      />
     </section>
   );
 }
@@ -115,17 +152,45 @@ export function MediaLibrary({ items, search, canDelete }: { items: MediaItem[];
   const file = useRef<HTMLInputElement>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [uploadCrop, setUploadCrop] = useState<CropSource | null>(null);
   const photo = usePhotoUpload();
   const current = items.find((m) => m.id === selected) ?? null;
 
   async function onFiles(e: React.ChangeEvent<HTMLInputElement>) {
     const files = [...(e.target.files ?? [])];
     e.target.value = "";
+    if (files.length === 0) return;
+    if (files.length === 1) {
+      photo.clearError();
+      setUploadCrop({ kind: "file", file: files[0] });
+      return;
+    }
     let last: MediaItem | null = null;
     for (const f of files) last = (await photo.upload(f)) ?? last;
     if (last) {
-      setMessage(files.length > 1 ? `${files.length} photos uploaded. Add alt text to each.` : "Photo uploaded. Add its alt text.");
+      setMessage(`${files.length} photos uploaded. Add alt text to each.`);
       setSelected(last.id);
+      router.refresh();
+    }
+  }
+
+  async function applyUploadCrop(croppedFile: File) {
+    const uploaded = await photo.upload(croppedFile, { skipResize: true });
+    if (uploaded) {
+      setUploadCrop(null);
+      setMessage("Photo uploaded. Add its alt text.");
+      setSelected(uploaded.id);
+      router.refresh();
+    }
+  }
+
+  async function uploadOriginalFile() {
+    if (uploadCrop?.kind !== "file") return;
+    const uploaded = await photo.upload(uploadCrop.file);
+    if (uploaded) {
+      setUploadCrop(null);
+      setMessage("Photo uploaded. Add its alt text.");
+      setSelected(uploaded.id);
       router.refresh();
     }
   }
@@ -152,7 +217,7 @@ export function MediaLibrary({ items, search, canDelete }: { items: MediaItem[];
           {current && (
             <div className="order-first min-w-0 flex-[2_1_320px] lg:sticky lg:top-6 lg:order-last">
               <Details
-                key={current.id + current.alt + current.focal_x + current.focal_y}
+                key={current.id + current.storage_path + current.alt + current.focal_x + current.focal_y}
                 item={current}
                 canDelete={canDelete}
                 onDone={(m) => {
@@ -190,6 +255,16 @@ export function MediaLibrary({ items, search, canDelete }: { items: MediaItem[];
           </ul>
         </div>
       )}
+      <ImageCropModal
+        source={uploadCrop}
+        title="Select the visible area"
+        confirmLabel="Apply crop & upload"
+        busy={photo.uploading}
+        error={photo.error}
+        onApply={applyUploadCrop}
+        onUseOriginal={uploadCrop?.kind === "file" ? uploadOriginalFile : undefined}
+        onCancel={() => setUploadCrop(null)}
+      />
     </>
   );
 }

@@ -113,6 +113,11 @@ export type MediaWrite = Partial<Pick<Media, "alt" | "caption" | "credit" | "foc
 export type NewMedia = Pick<Media, "storage_path" | "width" | "height"> &
   Partial<Pick<Media, "alt" | "caption" | "credit">> & { mime_type: string; byte_size: number };
 
+export type MediaFileWrite = Pick<Media, "storage_path" | "width" | "height"> & {
+  mime_type: string;
+  byte_size: number;
+};
+
 export type CategoryItem = Category & { article_count: number };
 export type TagItem = Tag & { article_count: number };
 
@@ -158,6 +163,8 @@ export interface NewsroomRepo {
   getMedia(id: Uuid): Promise<MediaItem | null>;
   createMedia(input: NewMedia): Promise<Media>;
   updateMedia(id: Uuid, input: MediaWrite): Promise<Media>;
+  /** Replaces the stored image file for an existing media row, resetting its focal point to center. */
+  replaceMediaFile(id: Uuid, input: MediaFileWrite): Promise<{ media: Media; previousPath: string }>;
   /** Returns the deleted row so the caller can remove the file. */
   deleteMedia(id: Uuid): Promise<Media>;
 
